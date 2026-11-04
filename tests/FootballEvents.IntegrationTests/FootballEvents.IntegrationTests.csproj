@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- xUnit v3 test projects are executables. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- No integration tests exist until Phase 4; exit code 8 means "zero tests ran". Remove this line then. -->
+    <TestingPlatformCommandLineArguments>--ignore-exit-code 8</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FootballEvents.Api\FootballEvents.Api.csproj" />
+    <ProjectReference Include="..\..\src\FootballEvents.Ingestion\FootballEvents.Ingestion.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FootballEvents.Api/FootballEvents.Api.csproj" />
+    <Project Path="src/FootballEvents.Domain/FootballEvents.Domain.csproj" />
+    <Project Path="src/FootballEvents.Ingestion/FootballEvents.Ingestion.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FootballEvents.IntegrationTests/FootballEvents.IntegrationTests.csproj" />
+    <Project Path="tests/FootballEvents.UnitTests/FootballEvents.UnitTests.csproj" />
+  </Folder>
+</Solution>
