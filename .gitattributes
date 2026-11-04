@@ -1,0 +1,2 @@
+# Store text files with LF in the repo so Windows and Linux (CI) produce identical diffs.
+* text=auto eol=lf
