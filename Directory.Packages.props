@@ -13,6 +13,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Data access">
+    <PackageVersion Include="Dapper" Version="2.1.100" />
     <PackageVersion Include="dbup-sqlserver" Version="7.2.0" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.1" />
   </ItemGroup>

@@ -1,0 +1,14 @@
+[
+  {
+    "competition_id": 101,
+    "season_id": 201,
+    "country_name": "Testland",
+    "competition_name": "Fixture Cup",
+    "competition_gender": "male",
+    "competition_youth": false,
+    "competition_international": false,
+    "season_name": "2020/2021",
+    "match_updated": "2024-01-01T00:00:00.000",
+    "match_available": "2024-01-01T00:00:00.000"
+  }
+]

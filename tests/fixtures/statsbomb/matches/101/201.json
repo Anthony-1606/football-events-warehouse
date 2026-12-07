@@ -1,0 +1,39 @@
+[
+  {
+    "match_id": 1001,
+    "match_date": "2021-05-29",
+    "kick_off": "21:00:00.000",
+    "competition": {
+      "competition_id": 101,
+      "country_name": "Testland",
+      "competition_name": "Fixture Cup"
+    },
+    "season": {
+      "season_id": 201,
+      "season_name": "2020/2021"
+    },
+    "home_team": {
+      "home_team_id": 501,
+      "home_team_name": "Home FC",
+      "home_team_gender": "male",
+      "home_team_group": null,
+      "country": { "id": 1, "name": "Testland" },
+      "managers": []
+    },
+    "away_team": {
+      "away_team_id": 502,
+      "away_team_name": "Away United",
+      "away_team_gender": "male",
+      "away_team_group": null,
+      "country": { "id": 2, "name": "Otherland" },
+      "managers": []
+    },
+    "home_score": 1,
+    "away_score": 0,
+    "match_status": "available",
+    "match_week": 1,
+    "competition_stage": { "id": 26, "name": "Final" },
+    "stadium": { "id": 1, "name": "Fixture Stadium", "country": { "id": 1, "name": "Testland" } },
+    "referee": { "id": 1, "name": "Ref Eree", "country": { "id": 1, "name": "Testland" } }
+  }
+]

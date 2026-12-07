@@ -1,0 +1,41 @@
+[
+  {
+    "team_id": 501,
+    "team_name": "Home FC",
+    "lineup": [
+      {
+        "player_id": 601,
+        "player_name": "Alpha Home Player",
+        "player_nickname": null,
+        "jersey_number": 8,
+        "country": { "id": 1, "name": "Testland" },
+        "cards": [],
+        "positions": []
+      },
+      {
+        "player_id": 602,
+        "player_name": "Bravo Home Striker",
+        "player_nickname": "Bravo",
+        "jersey_number": 9,
+        "country": { "id": 1, "name": "Testland" },
+        "cards": [],
+        "positions": []
+      }
+    ]
+  },
+  {
+    "team_id": 502,
+    "team_name": "Away United",
+    "lineup": [
+      {
+        "player_id": 701,
+        "player_name": "Charlie Away Forward",
+        "player_nickname": "Charlie",
+        "jersey_number": 10,
+        "country": { "id": 2, "name": "Otherland" },
+        "cards": [],
+        "positions": []
+      }
+    ]
+  }
+]

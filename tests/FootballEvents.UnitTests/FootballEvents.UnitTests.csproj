@@ -15,4 +15,9 @@
     <ProjectReference Include="..\..\src\FootballEvents.Domain\FootballEvents.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Synthetic StatsBomb-shaped files, shared with the integration tests; copied next to the test binaries. -->
+    <None Include="..\fixtures\**\*.json" Link="fixtures\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
