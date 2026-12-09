@@ -1,8 +1,11 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace FootballEvents.Domain.StatsBomb;
 
 /// <summary>
-/// One event of events/{match_id}.json: the fields every event shares, plus the pass and shot details.
-/// Other event details (carry, duel, ...) are ignored for now.
+/// One event of events/{match_id}.json: the fields every event shares, the details that have their own table
+/// (pass, shot, carry, dribble), and everything else kept as raw JSON in <see cref="Extra"/>.
 /// </summary>
 /// <remarks>
 /// StatsBomb only writes a boolean flag when it is true. A missing flag keeps the default
@@ -33,8 +36,20 @@ public sealed record EventDto
     public bool OffCamera { get; init; }
     public bool Out { get; init; }
 
+    // Links between events of the same match, e.g. a pass and the ball receipt that ends it.
+    public IReadOnlyList<Guid> RelatedEvents { get; init; } = [];
+
     public PassDto? Pass { get; init; }
     public ShotDto? Shot { get; init; }
+    public CarryDto? Carry { get; init; }
+    public DribbleDto? Dribble { get; init; }
+
+    /// <summary>
+    /// Every field not mapped above, such as the duel, goalkeeper or tactics details.
+    /// Stored as-is in core.Event.ExtraJson, so nothing StatsBomb sends is lost (ADR 0005).
+    /// </summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; init; }
 }
 
 public sealed record PassDto
@@ -93,4 +108,23 @@ public sealed record FreezeFrameDto
     public required IdName Player { get; init; }
     public required IdName Position { get; init; }
     public required bool Teammate { get; init; }
+}
+
+/// <summary>
+/// A player moving with the ball. The start is the event's location.
+/// </summary>
+public sealed record CarryDto
+{
+    public required decimal[] EndLocation { get; init; }
+}
+
+/// <summary>
+/// A player trying to beat an opponent.
+/// </summary>
+public sealed record DribbleDto
+{
+    public required IdName Outcome { get; init; }
+    public bool Overrun { get; init; }
+    public bool Nutmeg { get; init; }
+    public bool NoTouch { get; init; }
 }

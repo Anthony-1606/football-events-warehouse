@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FootballEvents.Domain.StatsBomb;
 
 namespace FootballEvents.Domain.Rows;
@@ -5,41 +6,95 @@ namespace FootballEvents.Domain.Rows;
 /// <summary>
 /// Turns the StatsBomb files of one match into flat rows. Pure: no I/O, so every rule is unit tested.
 /// </summary>
+/// <remarks>
+/// The two methods must agree: every player, position and catalog id that <see cref="MapFacts"/> points to
+/// must be produced by <see cref="MapDimensions"/>, or the foreign keys reject the load.
+/// </remarks>
 public static class MatchMapper
 {
-    public static MatchRows Map(MatchDto match, IReadOnlyList<EventDto> events, IReadOnlyList<LineupTeamDto> lineups)
+    /// <summary>
+    /// The match row and the members it shares with other matches: teams, players and catalog entries.
+    /// </summary>
+    public static DimensionRows MapDimensions(MatchDto match, IReadOnlyList<EventDto> events, IReadOnlyList<LineupTeamDto> lineups)
     {
         ArgumentNullException.ThrowIfNull(match);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(lineups);
+
+        return new DimensionRows(MapMatch(match), MapTeams(match), MapPlayers(events, lineups), MapLookups(events, lineups));
+    }
+
+    /// <summary>
+    /// The rows owned by this match: events, their details, the links between events, and the lineups.
+    /// </summary>
+    /// <exception cref="InvalidDataException">An event points to a related event that is not in the match.</exception>
+    public static FactRows MapFacts(int matchId, IReadOnlyList<EventDto> events, IReadOnlyList<LineupTeamDto> lineups)
+    {
         ArgumentNullException.ThrowIfNull(events);
         ArgumentNullException.ThrowIfNull(lineups);
 
         var eventRows = new List<EventRow>(events.Count);
         var passRows = new List<PassRow>();
         var shotRows = new List<ShotRow>();
+        var freezeFrameRows = new List<ShotFreezeFrameRow>();
+        var carryRows = new List<CarryRow>();
+        var dribbleRows = new List<DribbleRow>();
+        var relatedRows = new List<EventRelatedRow>();
+
+        var indexById = events.ToDictionary(e => e.Id, e => e.Index);
 
         foreach (var e in events)
         {
-            eventRows.Add(MapEvent(match.MatchId, e));
+            eventRows.Add(MapEvent(matchId, e));
 
             if (e.Pass is { } pass)
             {
-                passRows.Add(MapPass(match.MatchId, e.Index, pass));
+                passRows.Add(MapPass(matchId, e.Index, pass));
             }
 
             if (e.Shot is { } shot)
             {
-                shotRows.Add(MapShot(match.MatchId, e.Index, shot));
+                shotRows.Add(MapShot(matchId, e.Index, shot));
+                freezeFrameRows.AddRange(MapFreezeFrame(matchId, e.Index, shot));
+            }
+
+            if (e.Carry is { } carry)
+            {
+                var end = PitchPoint.Parse(carry.EndLocation);
+                carryRows.Add(new CarryRow(matchId, e.Index, end.X, end.Y));
+            }
+
+            if (e.Dribble is { } dribble)
+            {
+                dribbleRows.Add(new DribbleRow(
+                    matchId, e.Index, checked((short)dribble.Outcome.Id), dribble.Overrun, dribble.Nutmeg, dribble.NoTouch));
+            }
+
+            foreach (var relatedId in e.RelatedEvents)
+            {
+                if (!indexById.TryGetValue(relatedId, out var relatedIndex))
+                {
+                    throw new InvalidDataException(
+                        $"Event {e.Index} of match {matchId} has related event {relatedId}, which is not in the match.");
+                }
+
+                relatedRows.Add(new EventRelatedRow(matchId, e.Index, relatedIndex));
             }
         }
 
-        return new MatchRows(
-            MapMatch(match),
-            MapTeams(match),
-            MapPlayers(events, lineups),
-            MapLookups(events),
-            eventRows,
-            passRows,
-            shotRows);
+        var lineupRows = new List<LineupRow>();
+        var positionRows = new List<LineupPositionRow>();
+        foreach (var team in lineups)
+        {
+            foreach (var player in team.Lineup)
+            {
+                lineupRows.Add(new LineupRow(matchId, player.PlayerId, team.TeamId, player.JerseyNumber));
+                positionRows.AddRange(player.Positions.Select((position, i) => MapLineupPosition(matchId, player.PlayerId, i, position)));
+            }
+        }
+
+        return new FactRows(
+            matchId, eventRows, passRows, shotRows, freezeFrameRows, carryRows, dribbleRows, relatedRows, lineupRows, positionRows);
     }
 
     private static MatchRow MapMatch(MatchDto match) => new()
@@ -83,6 +138,10 @@ public static class MatchMapper
         {
             AddIfMissing(e.Player);
             AddIfMissing(e.Pass?.Recipient);
+            foreach (var frame in e.Shot?.FreezeFrame ?? [])
+            {
+                AddIfMissing(frame.Player);
+            }
         }
 
         return [.. players.Values];
@@ -96,10 +155,10 @@ public static class MatchMapper
         }
     }
 
-    private static List<LookupRow> MapLookups(IReadOnlyList<EventDto> events)
+    private static List<LookupRow> MapLookups(IReadOnlyList<EventDto> events, IReadOnlyList<LineupTeamDto> lineups)
     {
         // Duplicates are removed only when category, id and name all match. If StatsBomb ever gives one id
-        // two names, both rows survive and etl.LoadMatch rejects the match instead of silently picking one.
+        // two names, both rows survive and etl.LoadDimensions rejects the load instead of silently picking one.
         var lookups = new HashSet<LookupRow>();
 
         foreach (var e in events)
@@ -123,7 +182,18 @@ public static class MatchMapper
                 Add(LookupCategory.EventAttribute, shot.Outcome);
                 Add(LookupCategory.EventAttribute, shot.Technique);
                 Add(LookupCategory.EventAttribute, shot.BodyPart);
+                foreach (var frame in shot.FreezeFrame ?? [])
+                {
+                    Add(LookupCategory.Position, frame.Position);
+                }
             }
+
+            Add(LookupCategory.EventAttribute, e.Dribble?.Outcome);
+        }
+
+        foreach (var position in lineups.SelectMany(team => team.Lineup).SelectMany(player => player.Positions))
+        {
+            lookups.Add(new LookupRow(LookupCategory.Position, position.PositionId, position.Position));
         }
 
         return [.. lookups];
@@ -165,6 +235,7 @@ public static class MatchMapper
             IsCounterpress = e.Counterpress,
             IsOffCamera = e.OffCamera,
             IsOut = e.Out,
+            ExtraJson = e.Extra is { Count: > 0 } extra ? JsonSerializer.Serialize(extra, StatsBombJson.WriteOptions) : null,
         };
     }
 
@@ -228,6 +299,35 @@ public static class MatchMapper
             IsDeflected = shot.Deflected,
         };
     }
+
+    private static IEnumerable<ShotFreezeFrameRow> MapFreezeFrame(int matchId, int eventIndex, ShotDto shot) =>
+        (shot.FreezeFrame ?? []).Select((frame, i) =>
+        {
+            var location = PitchPoint.Parse(frame.Location);
+            return new ShotFreezeFrameRow(
+                matchId,
+                eventIndex,
+                Seq: checked((byte)(i + 1)),
+                frame.Player.Id,
+                checked((byte)frame.Position.Id),
+                location.X,
+                location.Y,
+                frame.Teammate);
+        });
+
+    private static LineupPositionRow MapLineupPosition(int matchId, int playerId, int i, LineupPositionDto position) => new()
+    {
+        MatchId = matchId,
+        PlayerId = playerId,
+        Seq = checked((byte)(i + 1)),
+        PositionId = checked((byte)position.PositionId),
+        FromSeconds = MatchClock.ToSeconds(position.From),
+        ToSeconds = position.To is null ? null : MatchClock.ToSeconds(position.To),
+        FromPeriod = position.FromPeriod,
+        ToPeriod = position.ToPeriod,
+        StartReason = position.StartReason,
+        EndReason = position.EndReason,
+    };
 
     private static short? AttributeId(IdName? attribute) =>
         attribute is null ? null : checked((short)attribute.Id);

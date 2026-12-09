@@ -12,7 +12,7 @@ public class StatsBombJsonTests
     {
         var events = Fixtures.Events();
 
-        events.Should().HaveCount(9);
+        events.Should().HaveCount(12);
         var pass = events.Single(e => e.Index == 3);
         pass.Id.Should().Be(Guid.Parse("00000000-0000-0000-0000-000000000003"));
         pass.Type.Should().Be(new IdName(30, "Pass"));
@@ -53,11 +53,53 @@ public class StatsBombJsonTests
 
         shot.StatsbombXg.Should().Be(0.123456789m);
         shot.EndLocation.Should().Equal(120.0m, 38.5m, 1.2m);
-        shot.FreezeFrame.Should().HaveCount(2);
+        shot.FreezeFrame.Should().HaveCount(3);
         shot.FreezeFrame![0].Teammate.Should().BeFalse();
         shot.FreezeFrame[0].Position.Should().Be(new IdName(1, "Goalkeeper"));
         shot.FreezeFrame[1].Teammate.Should().BeTrue();
         shot.FreezeFrame[1].Location.Should().Equal(100.0m, 30.0m);
+    }
+
+    [Fact]
+    public void Event_UnmappedFields_AreKeptInExtra()
+    {
+        var events = Fixtures.Events();
+
+        events.Single(e => e.Index == 11).Extra.Should().ContainKey("duel").And.HaveCount(1);
+        events.Single(e => e.Index == 1).Extra.Should().ContainKey("tactics");
+        events.Single(e => e.Index == 3).Extra.Should().BeNull();
+    }
+
+    [Fact]
+    public void Event_CarryDribbleAndRelatedEvents_AreParsed()
+    {
+        var events = Fixtures.Events();
+
+        events.Single(e => e.Index == 9).Carry!.EndLocation.Should().Equal(55.555m, 42.25m);
+        var dribble = events.Single(e => e.Index == 10);
+        dribble.Dribble.Should().Be(new DribbleDto { Outcome = new IdName(8, "Complete"), Nutmeg = true });
+        dribble.RelatedEvents.Should().HaveCount(2);
+        events.Single(e => e.Index == 2).RelatedEvents.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Lineup_FixtureFile_ParsesPositionSpells()
+    {
+        var player = Fixtures.Lineups().SelectMany(t => t.Lineup).Single(p => p.PlayerId == 701);
+
+        player.JerseyNumber.Should().Be(10);
+        player.Positions.Should().HaveCount(2);
+        player.Positions[1].Should().Be(new LineupPositionDto
+        {
+            PositionId = 24,
+            Position = "Left Center Forward",
+            From = "45:00",
+            To = null,
+            FromPeriod = 2,
+            ToPeriod = null,
+            StartReason = "Tactical Shift",
+            EndReason = "Final Whistle",
+        });
     }
 
     [Fact]

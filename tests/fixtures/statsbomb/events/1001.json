@@ -70,7 +70,8 @@
     "player": { "id": 602, "name": "Bravo Home Striker" },
     "position": { "id": 23, "name": "Center Forward" },
     "location": [70.0, 41.5],
-    "under_pressure": true
+    "under_pressure": true,
+    "related_events": ["00000000-0000-0000-0000-000000000003"]
   },
   {
     "id": "00000000-0000-0000-0000-000000000005",
@@ -135,6 +136,12 @@
           "player": { "id": 601, "name": "Alpha Home Player" },
           "position": { "id": 13, "name": "Right Center Midfield" },
           "teammate": true
+        },
+        {
+          "location": [112.345, 44.0],
+          "player": { "id": 702, "name": "Echo Away Defender" },
+          "position": { "id": 3, "name": "Right Center Back" },
+          "teammate": false
         }
       ]
     }
@@ -186,6 +193,63 @@
   {
     "id": "00000000-0000-0000-0000-000000000009",
     "index": 9,
+    "period": 2,
+    "timestamp": "00:10:00.000",
+    "minute": 55,
+    "second": 0,
+    "type": { "id": 43, "name": "Carry" },
+    "possession": 7,
+    "possession_team": { "id": 502, "name": "Away United" },
+    "play_pattern": { "id": 1, "name": "Regular Play" },
+    "team": { "id": 502, "name": "Away United" },
+    "player": { "id": 701, "name": "Charlie Away Forward" },
+    "position": { "id": 23, "name": "Center Forward" },
+    "location": [50.0, 40.0],
+    "duration": 2.5,
+    "related_events": ["00000000-0000-0000-0000-000000000010"],
+    "carry": { "end_location": [55.555, 42.25] }
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000010",
+    "index": 10,
+    "period": 2,
+    "timestamp": "00:10:02.500",
+    "minute": 55,
+    "second": 2,
+    "type": { "id": 14, "name": "Dribble" },
+    "possession": 7,
+    "possession_team": { "id": 502, "name": "Away United" },
+    "play_pattern": { "id": 1, "name": "Regular Play" },
+    "team": { "id": 502, "name": "Away United" },
+    "player": { "id": 701, "name": "Charlie Away Forward" },
+    "position": { "id": 23, "name": "Center Forward" },
+    "location": [55.6, 42.3],
+    "duration": 0.0,
+    "related_events": ["00000000-0000-0000-0000-000000000009", "00000000-0000-0000-0000-000000000011"],
+    "dribble": { "outcome": { "id": 8, "name": "Complete" }, "nutmeg": true }
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000011",
+    "index": 11,
+    "period": 2,
+    "timestamp": "00:10:02.500",
+    "minute": 55,
+    "second": 2,
+    "type": { "id": 4, "name": "Duel" },
+    "possession": 7,
+    "possession_team": { "id": 502, "name": "Away United" },
+    "play_pattern": { "id": 1, "name": "Regular Play" },
+    "team": { "id": 501, "name": "Home FC" },
+    "player": { "id": 601, "name": "Alpha Home Player" },
+    "position": { "id": 13, "name": "Right Center Midfield" },
+    "location": [64.4, 37.7],
+    "duration": 0.0,
+    "related_events": ["00000000-0000-0000-0000-000000000010"],
+    "duel": { "type": { "id": 11, "name": "Tackle" }, "outcome": { "id": 4, "name": "Won" } }
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000012",
+    "index": 12,
     "period": 2,
     "timestamp": "00:45:00.000",
     "minute": 90,

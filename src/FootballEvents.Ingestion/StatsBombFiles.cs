@@ -40,8 +40,37 @@ internal sealed class StatsBombFiles(string rootDirectory)
             .Select(path => Path.GetRelativePath(RootDirectory, path));
     }
 
-    public Task<byte[]> ReadBytesAsync(string relativePath, CancellationToken cancellationToken) =>
-        File.ReadAllBytesAsync(GetFullPath(relativePath), cancellationToken);
+    /// <summary>
+    /// Every match of every downloaded matches file. What is on disk decides what `load` and `verify` cover.
+    /// </summary>
+    public async Task<List<MatchDto>> ReadAllMatchesAsync(CancellationToken cancellationToken)
+    {
+        var matches = new List<MatchDto>();
+        foreach (var path in ListJsonFiles("matches"))
+        {
+            matches.AddRange(await ReadJsonAsync<List<MatchDto>>(path, cancellationToken));
+        }
+
+        return matches;
+    }
+
+    /// <summary>
+    /// Reads the events and lineups files of a match, or returns null when either one has not been downloaded.
+    /// </summary>
+    public async Task<MatchFiles?> ReadMatchFilesAsync(int matchId, CancellationToken cancellationToken)
+    {
+        var eventsPath = GetFullPath(EventsPath(matchId));
+        var lineupsPath = GetFullPath(LineupsPath(matchId));
+        if (!File.Exists(eventsPath) || !File.Exists(lineupsPath))
+        {
+            return null;
+        }
+
+        return new MatchFiles(
+            matchId,
+            await File.ReadAllBytesAsync(eventsPath, cancellationToken),
+            await File.ReadAllBytesAsync(lineupsPath, cancellationToken));
+    }
 
     public async Task<T> ReadJsonAsync<T>(string relativePath, CancellationToken cancellationToken)
     {

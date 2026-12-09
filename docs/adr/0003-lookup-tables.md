@@ -33,3 +33,11 @@ We measured it instead of assuming. The `check-lookups` command (`LookupIdAudit`
 - Four small catalog tables with real foreign keys, and simple joins (`JOIN core.EventAttribute a ON a.AttributeId = s.OutcomeId`).
 - The evidence covers 18 matches. Phase 2 loads 1,265 matches: `check-lookups` must be re-run on the full download. If a conflict appears, the load fails loudly and this decision must be revisited.
 - Catalogs of other event details (duel type, goalkeeper actions, ...) are not modeled yet. Phase 2 will decide whether they also fit `core.EventAttribute`.
+
+## Follow-up (Phase 2, 2026-12-08)
+
+`check-lookups` was re-run on the full download: 4,512,123 events from 1,265 matches, now also covering freeze-frame positions and dribble outcomes.
+
+- **The decision holds.** Every pass, shot and dribble attribute category shares one consistent id space: no pair among them has an id with two names, so `core.EventAttribute` stays one table. `dribble.outcome` joins it (`8 = Complete`).
+- As in Phase 1, the conflicts are only between attributes and the three catalogs that have their own tables, for example `position` and `type` (19 ids, `2 = Right Back | Ball Recovery`) and `play_pattern` and `position` (9 ids).
+- The other event details (duel, goalkeeper, clearance, ...) are not modelled as catalogs. They are kept in `core.Event.ExtraJson` ([ADR 0005](0005-json-for-rare-event-attributes.md)).

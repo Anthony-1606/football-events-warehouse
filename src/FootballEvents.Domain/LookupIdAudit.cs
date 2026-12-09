@@ -41,7 +41,15 @@ public sealed class LookupIdAudit
             Record("shot.outcome", shot.Outcome);
             Record("shot.technique", shot.Technique);
             Record("shot.body_part", shot.BodyPart);
+
+            // Freeze frames use the same position catalog as events, so they are checked as one category.
+            foreach (var frame in shot.FreezeFrame ?? [])
+            {
+                Record("position", frame.Position);
+            }
         }
+
+        Record("dribble.outcome", e.Dribble?.Outcome);
     }
 
     /// <summary>

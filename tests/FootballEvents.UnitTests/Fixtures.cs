@@ -26,5 +26,7 @@ internal static class Fixtures
 
     public static List<LineupTeamDto> Lineups() => Read<List<LineupTeamDto>>($"lineups/{MatchId}.json");
 
-    public static MatchRows MappedMatch() => MatchMapper.Map(Match(), Events(), Lineups());
+    public static DimensionRows Dimensions() => MatchMapper.MapDimensions(Match(), Events(), Lineups());
+
+    public static FactRows Facts() => MatchMapper.MapFacts(MatchId, Events(), Lineups());
 }

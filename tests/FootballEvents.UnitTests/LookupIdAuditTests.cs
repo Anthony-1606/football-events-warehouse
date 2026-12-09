@@ -42,6 +42,28 @@ public class LookupIdAuditTests
     }
 
     [Fact]
+    public void FindConflicts_FreezeFramePositionWithAnotherName_IsAPositionConflict()
+    {
+        var audit = new LookupIdAudit();
+        audit.Add(NewEvent(new IdName(16, "Shot"), shot: NewShot(new IdName(87, "Open Play")) with
+        {
+            FreezeFrame = [new FreezeFrameDto { Location = [100m, 40m], Player = new IdName(1, "P"), Position = new IdName(3, "Center Back"), Teammate = false }],
+        }) with { Position = new IdName(3, "Right Center Back") });
+
+        audit.FindConflicts().Should().ContainSingle()
+            .Which.Should().BeEquivalentTo(new LookupIdConflict("position", "position", 3, ["Center Back", "Right Center Back"]));
+    }
+
+    [Fact]
+    public void Add_DribbleOutcome_IsAuditedAsItsOwnCategory()
+    {
+        var audit = new LookupIdAudit();
+        audit.Add(NewEvent(new IdName(14, "Dribble")) with { Dribble = new DribbleDto { Outcome = new IdName(8, "Complete") } });
+
+        audit.Categories.Should().Contain("dribble.outcome");
+    }
+
+    [Fact]
     public void Add_CountsEventsAndCategories()
     {
         var audit = new LookupIdAudit();

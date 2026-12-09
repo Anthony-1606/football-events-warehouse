@@ -23,4 +23,13 @@ internal static class CommandArgs
             ? value
             : null;
     }
+
+    /// <summary>
+    /// Returns the value that follows <paramref name="name"/>, or null when the option is missing.
+    /// </summary>
+    public static string? GetString(string[] args, string name)
+    {
+        var position = Array.IndexOf(args, name);
+        return position < 0 || position + 1 >= args.Length ? null : args[position + 1];
+    }
 }

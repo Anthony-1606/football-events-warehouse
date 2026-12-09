@@ -1,74 +1,166 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using FootballEvents.Domain;
 using FootballEvents.Domain.StatsBomb;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
+using Polly;
 
 namespace FootballEvents.Ingestion;
 
 /// <summary>
-/// Downloads StatsBomb open-data files into <see cref="StatsBombFiles"/>. A file that already exists
-/// locally is never downloaded again, so the command can be re-run safely.
+/// Downloads the StatsBomb files of a scope into <see cref="StatsBombFiles"/>: competitions.json, the matches file
+/// of every selected season, and the events and lineups of every match. A file that already exists locally is never
+/// downloaded again, so an interrupted run resumes where it stopped.
 /// </summary>
-internal sealed class StatsBombDownloader(HttpClient http, StatsBombFiles files, ILogger<StatsBombDownloader> logger)
+internal sealed class StatsBombDownloader
 {
-    /// <summary>
-    /// Downloads competitions.json, the season's matches file, and the match's events and lineups.
-    /// </summary>
-    /// <returns>False when the competition, season or match does not exist in StatsBomb's lists.</returns>
-    public async Task<bool> DownloadMatchAsync(int competitionId, int seasonId, int matchId, CancellationToken cancellationToken)
+    private readonly HttpClient _http;
+    private readonly StatsBombFiles _files;
+    private readonly int _parallelism;
+    private readonly ILogger<StatsBombDownloader> _logger;
+    private readonly ResiliencePipeline<HttpResponseMessage> _retry;
+
+    // Totals for the final summary. Several downloads run at once, so they are updated with Interlocked.
+    private int _downloadedFiles;
+    private int _skippedFiles;
+    private long _downloadedBytes;
+    private readonly ConcurrentQueue<string> _failedFiles = new();
+
+    public StatsBombDownloader(HttpClient http, StatsBombFiles files, int parallelism, ILogger<StatsBombDownloader> logger)
     {
-        // The two list files are checked first, so a wrong id gets a clear message instead of an HTTP 404.
-        await DownloadAsync(StatsBombFiles.CompetitionsPath, cancellationToken);
-        var competitions = await files.ReadJsonAsync<List<CompetitionDto>>(StatsBombFiles.CompetitionsPath, cancellationToken);
-        if (!competitions.Exists(c => c.CompetitionId == competitionId && c.SeasonId == seasonId))
-        {
-            logger.LogError("competitions.json has no competition {CompetitionId} with season {SeasonId}", competitionId, seasonId);
-            return false;
-        }
+        _http = http;
+        _files = files;
+        _parallelism = parallelism;
+        _logger = logger;
 
-        var matchesPath = StatsBombFiles.MatchesPath(competitionId, seasonId);
-        await DownloadAsync(matchesPath, cancellationToken);
-        var matches = await files.ReadJsonAsync<List<MatchDto>>(matchesPath, cancellationToken);
-        if (!matches.Exists(m => m.MatchId == matchId))
-        {
-            logger.LogError("Match {MatchId} is not in {File}", matchId, matchesPath);
-            return false;
-        }
-
-        await DownloadAsync(StatsBombFiles.EventsPath(matchId), cancellationToken);
-        await DownloadAsync(StatsBombFiles.LineupsPath(matchId), cancellationToken);
-        return true;
+        // HttpRetryStrategyOptions already knows which HTTP failures are transient (connection errors, timeouts,
+        // 408, 429 and 5xx) and honors the Retry-After header; only the backoff is set here.
+        _retry = new ResiliencePipelineBuilder<HttpResponseMessage>()
+            .AddRetry(new HttpRetryStrategyOptions
+            {
+                MaxRetryAttempts = 4,
+                BackoffType = DelayBackoffType.Exponential, // about 1 s, 2 s, 4 s, 8 s
+                Delay = TimeSpan.FromSeconds(1),
+                UseJitter = true,                           // parallel downloads do not retry in lockstep
+                OnRetry = args =>
+                {
+                    _logger.LogWarning(
+                        "Retry {Attempt} in {DelayMs} ms after {Reason}",
+                        args.AttemptNumber + 1,
+                        (int)args.RetryDelay.TotalMilliseconds,
+                        args.Outcome.Exception?.Message ?? $"HTTP {(int)args.Outcome.Result!.StatusCode}");
+                    return default;
+                },
+            })
+            // Inside the retry, so each attempt gets its own 60 seconds.
+            .AddTimeout(TimeSpan.FromSeconds(60))
+            .Build();
     }
 
-    private async Task DownloadAsync(string relativePath, CancellationToken cancellationToken)
+    /// <returns>False when any file could not be downloaded; the others are kept.</returns>
+    public async Task<bool> DownloadAsync(IReadOnlyList<ScopeEntry> scope, CancellationToken cancellationToken)
     {
-        var localPath = files.GetFullPath(relativePath);
+        var stopwatch = Stopwatch.StartNew();
+
+        await DownloadAllAsync([StatsBombFiles.CompetitionsPath], cancellationToken);
+        if (!_files.Exists(StatsBombFiles.CompetitionsPath))
+        {
+            return false;
+        }
+
+        var competitions = await _files.ReadJsonAsync<List<CompetitionDto>>(StatsBombFiles.CompetitionsPath, cancellationToken);
+        var seasons = DownloadScope.Resolve(competitions, scope);
+        var matchesPaths = seasons.Select(s => StatsBombFiles.MatchesPath(s.CompetitionId, s.SeasonId)).ToList();
+        await DownloadAllAsync(matchesPaths, cancellationToken);
+
+        var matchIds = new List<int>();
+        foreach (var path in matchesPaths.Where(_files.Exists))
+        {
+            var matches = await _files.ReadJsonAsync<List<MatchDto>>(path, cancellationToken);
+            matchIds.AddRange(matches.Select(m => m.MatchId));
+        }
+
+        await DownloadAllAsync(
+            matchIds.SelectMany(id => new[] { StatsBombFiles.EventsPath(id), StatsBombFiles.LineupsPath(id) }),
+            cancellationToken);
+
+        _logger.LogInformation(
+            "Download finished in {Elapsed:mm\\:ss}: {Matches} matches in {Seasons} seasons; {Downloaded} files downloaded " +
+            "({Megabytes:N1} MB), {Skipped} already on disk, {Failed} failed",
+            stopwatch.Elapsed,
+            matchIds.Count,
+            seasons.Count,
+            _downloadedFiles,
+            _downloadedBytes / 1024.0 / 1024.0,
+            _skippedFiles,
+            _failedFiles.Count);
+
+        foreach (var file in _failedFiles)
+        {
+            _logger.LogError("Not downloaded: {File}. Run the command again to retry it.", file);
+        }
+
+        return _failedFiles.IsEmpty;
+    }
+
+    private async Task DownloadAllAsync(IEnumerable<string> relativePaths, CancellationToken cancellationToken)
+    {
+        var paths = relativePaths.ToList();
+        var finished = 0;
+
+        await Parallel.ForEachAsync(
+            paths,
+            new ParallelOptions { MaxDegreeOfParallelism = _parallelism, CancellationToken = cancellationToken },
+            async (relativePath, token) =>
+            {
+                try
+                {
+                    await DownloadFileAsync(relativePath, token);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
+                {
+                    // One bad file must not stop the other downloads: it is reported in the summary instead.
+                    _logger.LogError("Downloading {File} failed: {Error}", relativePath, ex.Message);
+                    _failedFiles.Enqueue(relativePath);
+                }
+
+                var count = Interlocked.Increment(ref finished);
+                if (count % 250 == 0)
+                {
+                    _logger.LogInformation("{Finished}/{Total} files checked", count, paths.Count);
+                }
+            });
+    }
+
+    private async Task DownloadFileAsync(string relativePath, CancellationToken cancellationToken)
+    {
+        var localPath = _files.GetFullPath(relativePath);
         if (File.Exists(localPath))
         {
-            logger.LogInformation("Skipping {File}: already downloaded", relativePath);
+            Interlocked.Increment(ref _skippedFiles);
             return;
         }
 
-        var stopwatch = Stopwatch.StartNew();
+        // ResponseContentRead buffers the whole body inside the retried call, so a connection that drops in the
+        // middle of a file is retried too, not only one that fails before the headers arrive.
+        using var response = await _retry.ExecuteAsync(
+            async token => await _http.GetAsync(new Uri(relativePath, UriKind.Relative), HttpCompletionOption.ResponseContentRead, token),
+            cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var content = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+
         // GetDirectoryName only returns null for a root path, which a file path under data/raw never is.
         Directory.CreateDirectory(Path.GetDirectoryName(localPath)!);
 
-        // Write to a temporary file and rename it at the end, so an interrupted download never leaves
+        // Write to a temporary file and rename it at the end, so an interrupted run never leaves
         // a partial file that the next run would mistake for a complete one.
         var temporaryPath = localPath + ".part";
-        using (var response = await http.GetAsync(
-            new Uri(relativePath, UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, cancellationToken))
-        {
-            response.EnsureSuccessStatusCode();
-            await using var file = File.Create(temporaryPath);
-            await response.Content.CopyToAsync(file, cancellationToken);
-        }
-
+        await File.WriteAllBytesAsync(temporaryPath, content, cancellationToken);
         File.Move(temporaryPath, localPath, overwrite: true);
 
-        logger.LogInformation(
-            "Downloaded {File} ({SizeKb:N0} KB) in {ElapsedMs} ms",
-            relativePath,
-            new FileInfo(localPath).Length / 1024,
-            stopwatch.ElapsedMilliseconds);
+        Interlocked.Increment(ref _downloadedFiles);
+        Interlocked.Add(ref _downloadedBytes, content.Length);
+        _logger.LogDebug("Downloaded {File} ({SizeKb:N0} KB)", relativePath, content.Length / 1024);
     }
 }

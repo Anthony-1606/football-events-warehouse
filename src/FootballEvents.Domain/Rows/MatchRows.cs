@@ -1,16 +1,34 @@
 namespace FootballEvents.Domain.Rows;
 
 /// <summary>
-/// Everything one match contributes to the warehouse, as flat rows ready for the staging tables.
+/// The rows of one match that other matches share (teams, players, catalogs), plus the match row itself.
+/// The load writes them in a single pre-pass before any facts (ADR 0006).
 /// </summary>
-public sealed record MatchRows(
+public sealed record DimensionRows(
     MatchRow Match,
     IReadOnlyList<TeamRow> Teams,
     IReadOnlyList<PlayerRow> Players,
-    IReadOnlyList<LookupRow> Lookups,
+    IReadOnlyList<LookupRow> Lookups);
+
+/// <summary>
+/// The rows that belong to one match only. Each match replaces its own facts, so matches load in parallel.
+/// </summary>
+public sealed record FactRows(
+    int MatchId,
     IReadOnlyList<EventRow> Events,
     IReadOnlyList<PassRow> Passes,
-    IReadOnlyList<ShotRow> Shots);
+    IReadOnlyList<ShotRow> Shots,
+    IReadOnlyList<ShotFreezeFrameRow> ShotFreezeFrames,
+    IReadOnlyList<CarryRow> Carries,
+    IReadOnlyList<DribbleRow> Dribbles,
+    IReadOnlyList<EventRelatedRow> RelatedEvents,
+    IReadOnlyList<LineupRow> Lineups,
+    IReadOnlyList<LineupPositionRow> LineupPositions)
+{
+    public int RowCount =>
+        Events.Count + Passes.Count + Shots.Count + ShotFreezeFrames.Count + Carries.Count + Dribbles.Count +
+        RelatedEvents.Count + Lineups.Count + LineupPositions.Count;
+}
 
 public sealed record MatchRow
 {
@@ -64,6 +82,7 @@ public sealed record EventRow
     public required bool IsCounterpress { get; init; }
     public required bool IsOffCamera { get; init; }
     public required bool IsOut { get; init; }
+    public required string? ExtraJson { get; init; }
 }
 
 public sealed record PassRow
@@ -114,4 +133,36 @@ public sealed record ShotRow
     public required bool IsOpenGoal { get; init; }
     public required bool IsAerialWon { get; init; }
     public required bool IsDeflected { get; init; }
+}
+
+/// <summary>
+/// One player of a shot's freeze frame. Seq is the 1-based position in the freeze_frame array.
+/// </summary>
+public sealed record ShotFreezeFrameRow(
+    int MatchId, int EventIndex, byte Seq, int PlayerId, byte PositionId, decimal X, decimal Y, bool IsTeammate);
+
+public sealed record CarryRow(int MatchId, int EventIndex, decimal EndX, decimal EndY);
+
+public sealed record DribbleRow(int MatchId, int EventIndex, short OutcomeId, bool IsOverrun, bool IsNutmeg, bool IsNoTouch);
+
+/// <summary>
+/// One entry of an event's related_events. The GUID is resolved to the related event's index in the same match,
+/// so both ends join on the clustered key (MatchId, EventIndex).
+/// </summary>
+public sealed record EventRelatedRow(int MatchId, int EventIndex, int RelatedEventIndex);
+
+public sealed record LineupRow(int MatchId, int PlayerId, int TeamId, byte JerseyNumber);
+
+public sealed record LineupPositionRow
+{
+    public required int MatchId { get; init; }
+    public required int PlayerId { get; init; }
+    public required byte Seq { get; init; }
+    public required byte PositionId { get; init; }
+    public required int FromSeconds { get; init; }
+    public required int? ToSeconds { get; init; }
+    public required byte FromPeriod { get; init; }
+    public required byte? ToPeriod { get; init; }
+    public required string StartReason { get; init; }
+    public required string EndReason { get; init; }
 }
